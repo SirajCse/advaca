@@ -80,12 +80,60 @@ root cause chain:
 - `Employee.ConfigDocumentType` endpoints filled; Options list honors URL query
   (`passQuery`) and Approval pending/processed lists keep their `listParams`.
 
+**Round 2 (this delivery) — full old-site crawl + the per-module option config pages:**
+
+A complete double-site audit was then executed against the live installations
+(every page screenshot, every form field, every pre-requisite payload — see
+`download/oldsite-audit/`): 253 routes crawled on advacaold.bdi.bd with
+full-page screenshots, 92 pre-requisite endpoints dumped (keys + row counts),
+and **45 option/config pages exercised with real creates** (payloads recorded).
+Findings that drove this round:
+
+1. The old UI manages the pick-lists on **per-module config sub-pages**
+   (`/reception/config/enquiry-type`, `/library/config/book-author`,
+   `/tasks/config/priorities`, … 44 pages total) — all of them POST to
+   `app/options?type=<option_type>` with `{name, color, description}`. The
+   latest UI had none of them.
+2. Even the old site's DB has **133 empty pre-requisite keys** — the "No
+   options available" state is a *data* state on both sites; the difference is
+   the old UI gives you the pages to create the entries first.
+3. The color field is required by the backend for every option type except
+   `bank_name` / `card_provider` (`OptionRequest` `has_color=false`).
+
+**Added (still zero Laravel changes):**
+
+- **42 module option-config pages** (`/{module}/config/{slug}` + `/create` +
+  `/:uuid/edit` — 130 routes) rendered by a new generic
+  `OptionsManagerPage.vue`: list with color dot + description + created-at,
+  empty state "Manage all X / List all X", page-based Add form with the exact
+  20-swatch color palette extracted from the old UI, Keep Adding checkbox,
+  Reset/Cancel/Save, edit pre-fill, delete confirm. Sidebar navigation on each
+  module's config hub mirrors the old UI (Config | Enquiry Stage | Enquiry Type
+  | Enquiry Source | …). Covered modules: activity (trip type), approval
+  (group/nature/priority), calendar (event type), communication (announcement
+  type), employees (employment status/type, dialogue category), finance
+  (transaction category, fee concession type, bank name, card provider),
+  helpdesk (faq/ticket category, ticket priority), inventory (unit, stock item
+  condition), library (book author/publisher/language/topic/category/condition),
+  reception (enquiry stage/type/source, calling/visiting purpose, complaint
+  type, gate pass purpose), resource (assignment type), student (registration
+  stage, enrollment type/status, dialogue category, leave category, transfer
+  reason, student group), tasks (category/priority/list), utility (todo list),
+  discipline (incident category).
+- **Finance payment-gateway page** (`/finance/config/payment-gateway`,
+  field-filtered finance section: enable_paypal/stripe/payzone/razorpay/
+  paystack/ccavenue + credentials, verified against `StoreFinanceConfig`).
+
 **Verification:** mock-backend headless suite `scripts/smoke_v1517.py` —
 **44/44 checks pass** (options CRUD + ?type= preselect, empty-select hints, approval pending/processed lists, task detail tabs,
 app/options fallback populating the enquiry Source select, 4 module config
 pages load-and-save, 5 matrix tools fetch+save, print-tool criteria, day-book
 report table, hubs, notifications/home/chat/qr/tasks/bulk-upload/vendor
 statement/alumni/backups/activity logs, zero unexpected 4xx/5xx, zero console
+errors), plus `scripts/smoke_v1517_options.py` — **13/13 checks pass** (option
+page list/create/save redirect, 21-swatch palette, bank-name no-color variant,
+edit pre-fill, discipline incident-category, payment-gateway fields, config-hub
+sidebar deep links, tasks/utility pages, zero unexpected 4xx/5xx, zero console
 errors) and the previous regression suite `smoke_v1515.py` still passes
 **28/28**. Build: `vite v5.4.21 ✓ 2601 modules transformed`.
 

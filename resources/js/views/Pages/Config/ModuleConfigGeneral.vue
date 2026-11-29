@@ -52,7 +52,13 @@ const fields = computed(() => {
   return (sectionDef.value.fields || []).filter((f) => (fieldFilterRe.value ? fieldFilterRe.value.test(f.n) : true))
 })
 const hasBackendSection = computed(() => !!sectionDef.value)
-const sidebarItems = computed(() => (def.value?.sidebar || []).map((s) => ({ label: s.label, to: s.to || route.path })))
+const sidebarItems = computed(() => {
+  const metaSidebar = route.meta.configSidebar
+  if (Array.isArray(metaSidebar) && metaSidebar.length) {
+    return metaSidebar.map((s) => ({ label: s.label, to: s.to || route.path }))
+  }
+  return (def.value?.sidebar || []).map((s) => ({ label: s.label, to: s.to || route.path }))
+})
 
 function humanize(v) {
   return String(v).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
