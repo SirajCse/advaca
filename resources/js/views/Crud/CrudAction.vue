@@ -47,6 +47,9 @@
                       :pre-req="preReq"
                       :trans="trans"
                       :init-search="initSearchFor(f)"
+                      :create-options-path="fieldCreateOptionsPath(f)"
+                      :options-list-path="fieldOptionsListPath(f)"
+                      :options-type-label="fieldOptionsLabel(f)"
                       @selected="(row) => onOptionSelected(f, row)"
                     />
                     <div
@@ -116,6 +119,7 @@
                     :pre-req="preReq"
                     :trans="trans"
                     :add-label="groupAddLabel(group)"
+                    :entity-key="entityKey"
                     @update:rows="(rows) => (form[group.rowKey] = rows)"
                     @selected="(p) => onRowSelected(group, p)"
                   />
@@ -137,6 +141,8 @@
             :pre-req-options="preReq"
             :pre-req-loading="preReqLoading"
             :pre-req-error="preReqError"
+            :create-options-path="fieldCreateOptionsPath(f)"
+            :options-type-label="fieldOptionsLabel(f)"
             @retry-options="loadPreRequisite"
           />
         </div>
@@ -166,6 +172,7 @@ import { formLayouts } from '@/spec/form-layouts'
 import { createCrudApi } from '@/api/crud'
 import { resolveKey } from '@/lib/helpers'
 import http from '@/lib/http'
+import { resolveOptionType, optionsCreatePath, optionsListPath } from '@/spec/option-types'
 
 const route = useRoute()
 const router = useRouter()
@@ -242,8 +249,13 @@ const FALLBACK_BY_OPTION_KEY = {
   feeHeads: '/app/finance/fee-heads',
   ledgers: '/app/finance/ledgers',
   paymentMethods: '/app/finance/payment-methods',
-  categories: '/app/config/options?category=dialogue',
+  // dialogue categories are Option records (member/student/employee dialogue
+  // category) — resolved per entity by resolveOptionType in fillMissingOptionsFromLists
 }
+// OptionType labels for hint text (mirrors spec/option-types.js OPTION_TYPES)
+import { OPTION_TYPES } from '@/spec/option-types'
+const OPTION_TYPE_LABELS = Object.fromEntries(OPTION_TYPES.map((t) => [t.value, t.label]))
+
 const FALLBACK_LISTS = {
   department: '/app/academic/departments', departments: '/app/academic/departments',
   session: '/app/academic/sessions', sessions: '/app/academic/sessions',
@@ -272,6 +284,29 @@ function preReqHasKey(fname) {
     if (singular && Array.isArray(g[singular]) && g[singular].length) return true
   }
   return false
+}
+
+// Option-record fields (Option rows keyed by OptionType — enquiry sources,
+// stages, religions, qualification levels...) resolve to the Options module
+// when the module pre-requisite doesn't carry them (or carries them empty
+// because the entries have not been created yet). Also exposes the
+// "create entries first" paths used by the empty-select hint.
+function fieldOptionType(f) {
+  return resolveOptionType(entityKey.value, f.optionsKey || f.n || f.name)
+}
+function fieldCreateOptionsPath(f) {
+  const t = fieldOptionType(f)
+  return t ? optionsCreatePath(t) : ''
+}
+function fieldOptionsListPath(f) {
+  const t = fieldOptionType(f)
+  return t ? optionsListPath(t) : ''
+}
+function fieldOptionsLabel(f) {
+  const t = fieldOptionType(f)
+  if (!t) return ''
+  const found = OPTION_TYPE_LABELS[t]
+  return found || t.replace(/_/g, ' ')
 }
 
 // ---- layout helpers ----
@@ -519,15 +554,26 @@ const visibleFields = computed(() =>
 
 async function fillMissingOptionsFromLists() {
   const needed = new Set()
+  const optionNeeded = new Set()
   const addKey = (key, fname) => {
     if (!key) return
     if (preReqHasKey(key)) return
     const path = FALLBACK_BY_OPTION_KEY[key] || FALLBACK_LISTS[fname] || FALLBACK_LISTS[key]
     if (path) needed.add(key + '|' + path)
   }
+  const addOptionKey = (key, entityK) => {
+    if (!key) return
+    if (preReqHasKey(key)) return
+    const optionType = resolveOptionType(entityK, key)
+    if (optionType) optionNeeded.add(key + '|' + optionType)
+  }
   if (layout.value) {
     for (const group of [...(layout.value.fieldsets || []), ...(layout.value.looseFields?.length ? [{ fields: layout.value.looseFields }] : [])]) {
-      for (const f of group.fields || []) addKey(f.optionsKey, f.name)
+      for (const f of group.fields || []) {
+        if (!['select', 'radio-group', 'multiselect', 'autosuggest'].includes(f.type)) continue
+        addKey(f.optionsKey, f.name)
+        addOptionKey(f.optionsKey, entityKey.value)
+      }
     }
   } else {
     for (const f of visibleFields.value) {
@@ -536,12 +582,26 @@ async function fillMissingOptionsFromLists() {
       const plural = f.n.endsWith('s') ? f.n : f.n + 's'
       const path = FALLBACK_LISTS[f.n] || FALLBACK_LISTS[plural]
       if (path && !preReqHasKey(f.n)) needed.add(f.n + '|' + path)
+      addOptionKey(f.n, entityKey.value)
     }
   }
   for (const entry of needed) {
     const [key, path] = entry.split('|')
     try {
       const { data } = await http.get(path, { params: { all: true } })
+      const rows = Array.isArray(data) ? data : (data?.data || [])
+      if (!rows.length) continue
+      preReq.value = {
+        ...preReq.value,
+        [key]: rows.map((r) => ({ value: r.uuid ?? r.id, label: r.name ?? r.title ?? r.label ?? String(r.uuid ?? r.id), ...r })),
+      }
+    } catch { /* per-field hint only */ }
+  }
+  // Option-record backed keys: load from the Options module (app/options)
+  for (const entry of optionNeeded) {
+    const [key, optionType] = entry.split('|')
+    try {
+      const { data } = await http.get('app/options', { params: { type: optionType, all: 1 } })
       const rows = Array.isArray(data) ? data : (data?.data || [])
       if (!rows.length) continue
       preReq.value = {
@@ -562,6 +622,11 @@ async function loadPreRequisite() {
     const status = e?.response?.status
     preReqError.value = e?.response?.data?.message
       || (status ? `could not load (HTTP ${status})` : 'could not load')
+  }
+  // Options create/edit form: preselect the Type from ?type= (deep link from
+  // the empty-select hints of other forms).
+  if (entityKey.value === 'Config.Option' && route.query.type && form.type !== undefined) {
+    form.type = String(route.query.type)
   }
   // NOTE: the global `config/pre-requisite` endpoint is intentionally NOT
   // called here — on the untouched v5.5.3 backend it throws HTTP 500 without

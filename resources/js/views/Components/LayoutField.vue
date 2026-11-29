@@ -26,6 +26,11 @@ const props = defineProps({
   preReq: { type: Object, default: () => ({}) },   // pre-requisite payload
   trans: { type: Function, required: true },       // i18n resolver
   initSearch: { type: String, default: '' },       // edit-mode backfill label
+  // empty-select guidance (v1.5.17): the option entries powering this select
+  // live in the Options module — deep link with the ?type= preselect
+  createOptionsPath: { type: String, default: '' },
+  optionsListPath: { type: String, default: '' },
+  optionsTypeLabel: { type: String, default: '' },
 })
 
 const emit = defineEmits(['update:modelValue', 'selected'])
@@ -158,7 +163,13 @@ function onCheck(checked) {
         <option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option>
       </select>
       <p v-if="!options.length" class="text-xs text-muted-foreground">
-        No options available
+        No entries yet<span v-if="optionsTypeLabel"> — no {{ optionsTypeLabel }} entries exist</span>.
+        <RouterLink
+          v-if="createOptionsPath"
+          :to="createOptionsPath"
+          class="font-medium text-primary underline"
+        >Create the {{ optionsTypeLabel || 'option' }} entries first</RouterLink>
+        <template v-else-if="optionsListPath"> <RouterLink :to="optionsListPath" class="font-medium text-primary underline">Open Options</RouterLink></template>
       </p>
       <p v-else-if="errText" class="text-xs text-destructive">{{ errText }}</p>
     </template>

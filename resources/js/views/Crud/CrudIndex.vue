@@ -230,6 +230,9 @@ async function fetchRows() {
       order: sortOrder.value,
       search: search.value || undefined,
       ...(route.meta.listParams || {}),
+      // passQuery entities forward the URL query (?type=enquiry_source on the
+      // Options list, ?status=alumni on student lists...)
+      ...(route.meta.passQuery ? Object.fromEntries(Object.entries(route.query).filter(([, v]) => v !== '' && v !== undefined && v !== null)) : {}),
     }
     const resp = await api.list(params)
     const norm = normalizeList(resp)

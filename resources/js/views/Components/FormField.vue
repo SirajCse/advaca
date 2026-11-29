@@ -63,7 +63,7 @@
         <SelectValue :placeholder="placeholder || `Select ${field.l}`" />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem v-for="opt in field.opts" :key="opt" :value="opt">{{ humanize(opt) }}</SelectItem>
+        <SelectItem v-for="opt in field.opts" :key="optValue(opt)" :value="optValue(opt)">{{ optLabel(opt) }}</SelectItem>
       </SelectContent>
     </Select>
 
@@ -79,6 +79,8 @@
         :error="error"
         :loading="preReqLoading"
         :load-error="preReqError"
+        :create-options-path="createOptionsPath"
+        :options-type-label="optionsTypeLabel"
         @update:model-value="$emit('update:modelValue', $event)"
         @retry="$emit('retry-options')"
       />
@@ -201,11 +203,23 @@ const props = defineProps({
   preReqOptions: { type: Object, default: () => ({}) },
   preReqLoading: { type: Boolean, default: false },
   preReqError: { type: String, default: '' },
+  // empty-select guidance (v1.5.17) — Options module deep links
+  createOptionsPath: { type: String, default: '' },
+  optionsTypeLabel: { type: String, default: '' },
 })
 
 const emit = defineEmits(['update:modelValue', 'retry-options'])
 
 const type = computed(() => props.field.t || 'text')
+
+// static option lists carry either plain strings (old enum selects) or
+// {label, value} objects (spec-driven lists like the Options module types)
+function optValue(opt) {
+  return typeof opt === 'object' ? (opt.value ?? opt.label ?? '') : opt
+}
+function optLabel(opt) {
+  return typeof opt === 'object' ? String(opt.label ?? opt.value ?? '') : humanize(opt)
+}
 const inputType = computed(() => (type.value === 'number' ? 'number' : type.value))
 
 // --- repeat rows ---

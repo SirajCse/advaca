@@ -25,6 +25,9 @@ const props = defineProps({
   // silent "No options available" while the real cause is a 401/403/422.
   loading: { type: Boolean, default: false },
   loadError: { type: String, default: '' },
+  // empty-select guidance (v1.5.17) — Options module deep links
+  createOptionsPath: { type: String, default: '' },
+  optionsTypeLabel: { type: String, default: '' },
 })
 
 const emit = defineEmits(['update:modelValue', 'retry'])
@@ -136,7 +139,12 @@ const errText = computed(() => (Array.isArray(props.error) ? props.error[0] : pr
         <PopoverContent class="w-[var(--radix-popover-trigger-width)] max-h-72 overflow-auto p-1" align="start">
           <div v-if="loading" class="px-2 py-3 text-sm text-muted-foreground">Loading options…</div>
           <div v-else-if="!resolved.length" class="px-2 py-3 text-sm text-muted-foreground">
-            No options available
+            No entries yet<span v-if="optionsTypeLabel"> — no {{ optionsTypeLabel }} entries exist</span>.
+            <RouterLink
+              v-if="createOptionsPath"
+              :to="createOptionsPath"
+              class="font-medium text-primary underline"
+            >Create the {{ optionsTypeLabel || 'option' }} entries first</RouterLink>
             <button
               v-if="loadError"
               type="button"
@@ -190,6 +198,10 @@ const errText = computed(() => (Array.isArray(props.error) ? props.error[0] : pr
           @click="emit('retry')"
         >Retry</button>
       </div>
+      <p v-else-if="!loading && !resolved.length && !loadError && createOptionsPath" class="text-xs text-muted-foreground">
+        No entries yet<span v-if="optionsTypeLabel"> — no {{ optionsTypeLabel }} entries exist</span>.
+        <RouterLink :to="createOptionsPath" class="font-medium text-primary underline">Create the {{ optionsTypeLabel || 'option' }} entries first</RouterLink>
+      </p>
     </template>
 
     <p v-if="errText" class="text-xs text-destructive">{{ errText }}</p>

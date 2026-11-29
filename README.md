@@ -1,7 +1,7 @@
 # advaca-vue — Full Vue 3 SPA (shadcn-vue), rebuilt 1:1 to the original AdvAca UI
 
 This is a **complete, fully-workable Vue 3 single-page application** for the
-advaca (school & college management) Laravel backend. This version (v1.5.16.0)
+advaca (school & college management) Laravel backend. This version (v1.5.17.0)
 was **fully redesigned against the original AdvAca frontend** — the routes,
 sidebar, form fields, table columns, breadcrumbs and button layout are
 reconstructed **1:1 from the original application** (the `public/older-build`
@@ -15,6 +15,79 @@ FormRequests and ListServices.
 - vite entry: `@vite(['resources/js/app.js'])`
 - api base: `/api/v1` (RouteServiceProvider `VERSION_PATH = '/v1'`)
 - Sanctum bearer-token auth + CSRF meta tag
+
+## What changed in v1.5.17.0 — every form's data fields + select dependencies, orderly (live-verified on advaca.bdi.bd)
+
+The user reported that on the latest UI many create/edit forms show
+**"No options available"** in Type/Source-style selects while the old UI can
+create everything. Live API probing (admin token on advaca.bdi.bd) proved the
+root cause chain:
+
+1. **The pick-list values live in the `options` table** (App\Enums\OptionType —
+   63 types: enquiry_type/source/stage, religions, castes, categories,
+   qualification levels, employment types, book authors/languages/publishers,
+   units, approval groups/natures/priorities, purposes, transaction categories…).
+   The live DB had **zero rows** for all of them, and **the latest UI had no
+   Options management page at all** — so those selects could never be filled.
+2. The latest UI was also missing ~77 pages the old app has (all module config
+   pages, the operational tools, the reports, notifications/home/chat, backups…).
+
+**Fixed (no Laravel file touched):**
+
+- **New Options module** (`/app/options` — list / create / edit / show / delete,
+  type filter via `?type=`, deep-linked from the menu under Config). This is
+  where you "create the entry first" that feeds every pick-list select.
+- **Empty-select guidance**: any create/edit select whose option list is empty
+  now explains itself and deep-links to the Options create form with the right
+  type preselected ("No entries yet — no Enquiry Source entries exist. Create
+  the Enquiry Source entries first"). Radio groups and repeater-row selects too.
+- **Option-record fallback loading**: every select whose optionsKey maps to an
+  OptionType (per-entity collision map — enquiry `types` vs subject `types`,
+  dialogue/transaction/incident `categories`, per-module `purposes`…) now ALSO
+  loads from `GET app/options?type=<option_type>&all=1` when the module
+  pre-requisite carries the key empty — the select populates the moment you
+  create the entries.
+- **All 30 module config pages are real now** (reception/academic/student/
+  finance/exam/employees/employee-attendance/leave/payroll/resource/transport/
+  transport-vehicle/calendar/inventory/communication/library/approval/helpdesk/
+  mess/site/recruitment/utility/tasks/contact/gallery/blogs/news/post/guardians/
+  discipline …/config/general): one generic engine driven by a spec ported 1:1
+  from the backend's `resources/var/config.json` —
+  `GET app/config?type=<section>` (verified live) + `POST app/config {type,...}`
+  with secret masking and per-module sidebars.
+- **Operational tools** (generic matrix engine: criteria → student/employee
+  table → save, contracts from the v5.5.3 controllers):
+  student attendance marking (+absentees), roll numbers, elective subject
+  allocation, health records, batch timesheets, fee allocation, service
+  allocation, promotion/alumni marking, migrate attendance, employee attendance
+  mark, exam mark entry (assessment matrix from meta), exam attendance,
+  exam comments, observation marks, competency evaluation (per-student domain
+  grid).
+- **Print / generator tools** (criteria → backend HTML print window / PDF /
+  message): exam admit card, marksheet legacy + process + print, exam mark &
+  exam summary reports, library book labels, inventory stock-item labels,
+  academic ID cards, resource book lists.
+- **All 26 JSON reports** (finance ×13, student ×5, resource ×3, transport ×2,
+  library ×2, inventory ×1) + 7 report hub pages — criteria form
+  (selects auto-rendered from each report's pre-requisite payload), result
+  table built from the backend's own `headers`, Excel export.
+- **Missing pages**: notifications (mark read / mark all read), home post feed
+  (read + publish + pin), chat (threads + messages), tasks dashboard, bulk
+  upload action, inventory vendor statement, timetable view, attendance QR code,
+  student clock-in page, alumni list (`students?status=alumni`), utility backups
+  and activity logs (entity-driven CRUD), product/license info, helpdesk
+  faq/ticket redirects, /config/options and /option redirects.
+- `Employee.ConfigDocumentType` endpoints filled; Options list honors URL query
+  (`passQuery`) and Approval pending/processed lists keep their `listParams`.
+
+**Verification:** mock-backend headless suite `scripts/smoke_v1517.py` —
+**44/44 checks pass** (options CRUD + ?type= preselect, empty-select hints, approval pending/processed lists, task detail tabs,
+app/options fallback populating the enquiry Source select, 4 module config
+pages load-and-save, 5 matrix tools fetch+save, print-tool criteria, day-book
+report table, hubs, notifications/home/chat/qr/tasks/bulk-upload/vendor
+statement/alumni/backups/activity logs, zero unexpected 4xx/5xx, zero console
+errors) and the previous regression suite `smoke_v1515.py` still passes
+**28/28**. Build: `vite v5.4.21 ✓ 2601 modules transformed`.
 
 ## What changed in v1.5.16.0 — live old-vs-new comparison on advacaold.bdi.bd vs advaca.bdi.bd (same DB, real create/edit tests)
 

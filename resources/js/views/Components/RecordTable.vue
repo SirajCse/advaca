@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Plus, X } from 'lucide-vue-next'
 import LayoutField from '@/views/Components/LayoutField.vue'
+import { resolveOptionType, optionsCreatePath, optionsListPath } from '@/spec/option-types'
 
 const props = defineProps({
   rowKey: { type: String, required: true },   // payload key, e.g. "records"
@@ -21,6 +22,7 @@ const props = defineProps({
   preReq: { type: Object, default: () => ({}) },
   trans: { type: Function, required: true },
   addLabel: { type: String, default: '' },
+  entityKey: { type: String, default: '' },   // for Option-record hint resolution
 })
 
 const emit = defineEmits(['update:rows', 'selected'])
@@ -43,6 +45,20 @@ function blankRow() {
     else row[f.name] = ''
   }
   return row
+}
+
+// Option-record hints for row-group selects (same rule as CrudAction)
+function rowFieldCreateOptionsPath(f) {
+  const t = resolveOptionType(props.entityKey, f.optionsKey || f.name)
+  return t ? optionsCreatePath(t) : ''
+}
+function rowFieldOptionsListPath(f) {
+  const t = resolveOptionType(props.entityKey, f.optionsKey || f.name)
+  return t ? optionsListPath(t) : ''
+}
+function rowFieldOptionsLabel(f) {
+  const t = resolveOptionType(props.entityKey, f.optionsKey || f.name)
+  return t ? t.replace(/_/g, ' ') : ''
 }
 
 function addRow() {
@@ -102,6 +118,9 @@ function colLabel(f) {
                 :disabled="disabled"
                 :pre-req="preReq"
                 :trans="trans"
+                :create-options-path="rowFieldCreateOptionsPath(f)"
+                :options-list-path="rowFieldOptionsListPath(f)"
+                :options-type-label="rowFieldOptionsLabel(f)"
                 @update:model-value="(v) => setRow(ri, { ...row, [f.name]: v })"
                 @selected="(r) => emit('selected', { index: ri, field: f.name, row: r })"
               />
@@ -145,6 +164,9 @@ function colLabel(f) {
                 :disabled="disabled"
                 :pre-req="preReq"
                 :trans="trans"
+                :create-options-path="rowFieldCreateOptionsPath(f)"
+                :options-list-path="rowFieldOptionsListPath(f)"
+                :options-type-label="rowFieldOptionsLabel(f)"
                 @update:model-value="f.name ? setRow(ri, { ...row, [f.name]: v }) : null"
                 @selected="(r) => emit('selected', { index: ri, field: f.name, row: r })"
               />
