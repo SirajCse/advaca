@@ -52,6 +52,10 @@ function fmt(row) {
 }
 
 async function search(q) {
+  // The backend EmployeeSummary 422s ("Could not find Employee.") on an EMPTY
+  // query — the old app never searched until the user typed, so skip empty
+  // queries entirely (silent, no error toast).
+  if (!String(q || '').trim()) { rows.value = []; return }
   const id = ++seq
   loading.value = true
   loadError.value = ''

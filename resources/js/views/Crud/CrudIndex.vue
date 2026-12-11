@@ -23,14 +23,36 @@
           </Button>
 
           <Button
-            v-if="configPanel"
+            v-if="showCog"
             variant="outline"
             size="icon"
             :class="showConfig ? 'bg-primary text-primary-foreground hover:bg-primary' : ''"
             title="Config"
-            @click="toggleConfig"
+            @click="configPanel ? toggleConfig() : router.push(configPage)"
           >
             <Settings class="h-4 w-4" />
+          </Button>
+
+          <!-- old header Reorder button (Course/Department/Program/... drag sort) -->
+          <Button
+            v-if="extras.reorder"
+            variant="outline"
+            size="icon"
+            :title="`Reorder ${extras.reorder.label || singularLabel}`"
+            @click="openReorder()"
+          >
+            <MoveVertical class="h-4 w-4" />
+          </Button>
+
+          <!-- old per-entity white header buttons (Course: Incharge / Enrollment Seat) -->
+          <Button
+            v-for="(ha, hi) in extras.headerActions || []"
+            :key="hi"
+            variant="outline"
+            size="sm"
+            @click="router.push(ha.path)"
+          >
+            {{ ha.label }}
           </Button>
 
           <DropdownMenu v-if="visibleColumns.length">
@@ -214,6 +236,49 @@
       </CardContent>
     </Card>
 
+    <!-- Reorder dialog (old BaseModal + vuedraggable; saved via POST {index}/reorder) -->
+    <Dialog :open="showReorder" @update:open="(v) => (showReorder = v)">
+      <DialogContent class="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            {{ reorderScope && extras.rowReorder ? extras.rowReorder.label : `Reorder ${extras.reorder?.label || singularLabel}` }}
+          </DialogTitle>
+        </DialogHeader>
+        <div v-if="reorderLoading" class="space-y-2 py-2">
+          <Skeleton v-for="i in 4" :key="i" class="h-9 w-full" />
+        </div>
+        <template v-else>
+          <p v-if="!reorderRows.length" class="py-3 text-sm text-muted-foreground">No records to reorder.</p>
+          <div v-else class="max-h-80 space-y-1.5 overflow-auto py-1">
+            <div
+              v-for="(r, i) in reorderRows"
+              :key="r.uuid"
+              class="flex items-center justify-between rounded-lg border px-3 py-2"
+            >
+              <span class="flex min-w-0 items-center gap-2 text-sm">
+                <MoveVertical class="h-4 w-4 shrink-0 cursor-grab text-muted-foreground" />
+                <span class="truncate">{{ reorderRowLabel(r) }}</span>
+              </span>
+              <span class="flex shrink-0 items-center gap-0.5">
+                <Button variant="ghost" size="icon" class="h-7 w-7" :disabled="i === 0" @click="reorderMove(i, -1)">
+                  <ChevronUp class="h-4 w-4" />
+                </Button>
+                <Button variant="ghost" size="icon" class="h-7 w-7" :disabled="i === reorderRows.length - 1" @click="reorderMove(i, 1)">
+                  <ChevronDown class="h-4 w-4" />
+                </Button>
+              </span>
+            </div>
+          </div>
+        </template>
+        <DialogFooter class="gap-2">
+          <Button variant="destructive" size="sm" @click="showReorder = false">Cancel</Button>
+          <Button size="sm" :disabled="reorderSaving || reorderLoading || !reorderRows.length" @click="saveReorder">
+            {{ reorderSaving ? 'Saving...' : 'Reorder' }}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
     <ParentTransition :visibility="initialized">
       <Card class="rounded-lg border shadow-sm">
         <!-- toolbar: search -->
@@ -294,9 +359,18 @@
                           <MoreVertical class="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" class="w-40">
+                      <DropdownMenuContent align="end" class="w-52">
                         <DropdownMenuItem v-if="showRoute" @click="goShow(row)">
-                          <Eye class="mr-2 h-4 w-4" /> Detail
+                          <Eye class="mr-2 h-4 w-4" /> Show
+                        </DropdownMenuItem>
+                        <DropdownMenuItem v-if="extras.rowPrint" @click="printRow(row)">
+                          <Printer class="mr-2 h-4 w-4" /> Print {{ extras.rowPrint.label }}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem v-if="extras.rowAdd" @click="rowAdd(row)">
+                          <Plus class="mr-2 h-4 w-4" /> {{ extras.rowAdd.label }}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem v-if="extras.rowReorder" @click="openReorder(row)">
+                          <MoveVertical class="mr-2 h-4 w-4" /> {{ extras.rowReorder.label }}
                         </DropdownMenuItem>
                         <DropdownMenuItem v-if="editRoute" @click="goEdit(row)">
                           <Pencil class="mr-2 h-4 w-4" /> Edit
@@ -375,6 +449,9 @@ import {
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import {
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog'
 import PageHeader from '@/views/Components/PageHeader.vue'
 import SearchSelect from '@/views/Components/SearchSelect.vue'
 import flatPickr from '@/views/Components/flat-pickr.vue'
@@ -382,11 +459,11 @@ import ParentTransition from '@/views/Layouts/ParentTransition.vue'
 import { trans } from '@/spec/lang'
 import { createCrudApi, normalizeList } from '@/api/crud'
 import { resolveKey, displayValue } from '@/lib/helpers'
-import { listExtras, configPanelFor } from '@/spec/list-extras'
+import { listExtras, configPanelFor, configPageFor } from '@/spec/list-extras'
 import http from '@/lib/http'
 import {
-  Plus, Search, ChevronLeft, ChevronRight, MoreVertical, Eye, Pencil, Copy, Trash2, ArrowUpDown,
-  Filter, Settings, Columns3, Upload, RefreshCw, Printer, FileText, FileSpreadsheet, ListTodo,
+  Plus, Search, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, MoreVertical, Eye, Pencil, Copy, Trash2, ArrowUpDown,
+  Filter, Settings, Columns3, Upload, RefreshCw, Printer, FileText, FileSpreadsheet, ListTodo, MoveVertical,
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -404,6 +481,10 @@ const keySearchLabel = computed(() => route.meta.keySearchLabel || 'Search...')
 const emptyText = computed(() => extras.value.emptyText || `${pageTitle.value} module — record and manage every entry from this page.`)
 const filterFields = computed(() => extras.value.filters || [])
 const configPanel = computed(() => configPanelFor(entityKey.value))
+// module config page (Cog target for modules whose config lives on
+// /{module}/config/general — same fields as the old app's config drawer)
+const configPage = computed(() => configPageFor(entityKey.value))
+const showCog = computed(() => !!configPanel.value || !!configPage.value)
 const importEndpoint = computed(() => {
   if (!extras.value.import || !entity.value.endpoints?.index) return ''
   return `${String(entity.value.endpoints.index).replace(/\/$/, '')}/import`
@@ -709,6 +790,99 @@ function goCreate() { router.push({ name: baseName.value + 'Create' }) }
 function goEdit(row) { router.push({ name: baseName.value + 'Edit', params: { uuid: row.uuid } }) }
 function goShow(row) { router.push({ name: baseName.value + 'Show', params: { uuid: row.uuid } }) }
 function goDuplicate(row) { router.push({ name: baseName.value + 'Duplicate', params: { uuid: row.uuid } }) }
+
+function rowAdd(row) {
+  const cfg = extras.value.rowAdd
+  if (!cfg) return
+  router.push({ path: cfg.path, query: { [cfg.param]: row.uuid } })
+}
+
+async function printRow(row) {
+  const cfg = extras.value.rowPrint
+  if (!cfg) return
+  try {
+    const path = String(cfg.path).replace('{uuid}', encodeURIComponent(row.uuid))
+    // old app window.open's the print/export URL; here it is fetched with the
+    // bearer token and opened as a blob (same-origin session cookies no longer
+    // exist once the SPA is served from a different path)
+    const resp = await http.get(path, { responseType: 'blob' })
+    const url = URL.createObjectURL(resp.data)
+    window.open(url, '_blank')?.focus()
+  } catch { /* handled by http interceptor */ }
+}
+
+// ---- reorder (header drag sort + scoped row reorder, old BaseModal) ----
+const showReorder = ref(false)
+const reorderLoading = ref(false)
+const reorderSaving = ref(false)
+const reorderRows = ref([])
+const reorderScope = ref(null)
+
+function openReorder(row = null) {
+  if (row && !extras.value.rowReorder) return
+  if (!row && !extras.value.reorder) return
+  reorderScope.value = row
+  showReorder.value = true
+  loadReorderRows()
+}
+
+function reorderRowLabel(r) {
+  const cfg = reorderScope.value ? extras.value.rowReorder : extras.value.reorder
+  const lp = cfg?.labelProp || 'name'
+  return r[lp] ?? r.name ?? r.title ?? r.code_number ?? r.uuid
+}
+
+async function loadReorderRows() {
+  reorderLoading.value = true
+  try {
+    if (reorderScope.value && extras.value.rowReorder) {
+      const cfg = extras.value.rowReorder
+      const { data } = await http.get(cfg.fetchPath, { params: { [cfg.fetchParam]: reorderScope.value.uuid, all: true } })
+      reorderRows.value = Array.isArray(data) ? data : (data?.data || [])
+    } else {
+      const resp = await api.list({ all: 1, per_page: 1000 })
+      reorderRows.value = normalizeList(resp).rows
+    }
+  } catch {
+    reorderRows.value = []
+  }
+  reorderLoading.value = false
+}
+
+function reorderMove(i, dir) {
+  const arr = [...reorderRows.value]
+  const j = i + dir
+  if (j < 0 || j >= arr.length) return
+  ;[arr[i], arr[j]] = [arr[j], arr[i]]
+  reorderRows.value = arr
+}
+
+async function saveReorder() {
+  const scoped = !!reorderScope.value
+  const cfg = scoped ? extras.value.rowReorder : extras.value.reorder
+  if (!cfg) return
+  reorderSaving.value = true
+  try {
+    let url = cfg.savePath
+    let key = cfg.itemKey
+    if (!scoped) {
+      const base = String(entity.value.endpoints?.index || '').replace(/\/$/, '')
+      url = `${base}/reorder`
+      key = cfg.key
+    }
+    const payload = { [key]: reorderRows.value.map((r) => ({ uuid: r.uuid })) }
+    if (scoped && cfg.fetchParam) payload[cfg.fetchParam] = reorderScope.value.uuid
+    await http.post(url, payload)
+    Swal.fire({ icon: 'success', text: 'Order saved.', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false })
+    showReorder.value = false
+    reload(currentPage.value)
+  } catch (e) {
+    const msg = e?.response?.data?.message || 'Order could not be saved.'
+    Swal.fire({ icon: 'error', text: msg, toast: true, position: 'top-end', timer: 4000, showConfirmButton: false })
+  } finally {
+    reorderSaving.value = false
+  }
+}
 
 async function remove(row) {
   const confirmed = await Swal.fire({

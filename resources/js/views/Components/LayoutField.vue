@@ -225,7 +225,7 @@ async function removeFile(item) {
           :to="createOptionsPath"
           class="font-medium text-primary underline"
         >Create the {{ optionsTypeLabel || 'option' }} entries first</RouterLink>
-        <template v-else-if="optionsListPath"> <RouterLink :to="optionsListPath" class="font-medium text-primary underline">Open Options</RouterLink></template>
+        <template v-else-if="optionsListPath"> <RouterLink :to="optionsListPath" class="font-medium text-primary underline">Open {{ optionsTypeLabel || 'options' }} list</RouterLink></template>
       </p>
       <p v-else-if="errText" class="text-xs text-destructive">{{ errText }}</p>
     </template>

@@ -1,6 +1,6 @@
 {
   "node_modules/quill/quill.js": {
-    "file": "assets/quill-C1IwmZAC.js",
+    "file": "assets/quill-Bl0F9sgM.js",
     "name": "quill",
     "src": "node_modules/quill/quill.js",
     "isDynamicEntry": true,
@@ -9,12 +9,12 @@
     ]
   },
   "resources/css/app.css": {
-    "file": "assets/app-DeOqw_qW.css",
+    "file": "assets/app-ZjI2v120.css",
     "src": "resources/css/app.css",
     "isEntry": true
   },
   "resources/js/app.js": {
-    "file": "assets/app-p0xbuuy_.js",
+    "file": "assets/app-B1CB4Tgn.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
@@ -22,7 +22,7 @@
       "node_modules/quill/quill.js"
     ],
     "css": [
-      "assets/app-3CnfDINh.css"
+      "assets/app-B6IBBuB2.css"
     ]
   }
 }

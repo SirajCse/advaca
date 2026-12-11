@@ -16,6 +16,105 @@ FormRequests and ListServices.
 - api base: `/api/v1` (RouteServiceProvider `VERSION_PATH = '/v1'`)
 - Sanctum bearer-token auth + CSRF meta tag
 
+## What changed in v1.5.17.0 (final round) — save chain verified LIVE, full-site per-entity toolbars (201 entities), options fill verified
+
+Follow-up to the #27 round below. This round closed the two open complaints
+with live end-to-end proof (local build served against the real
+advaca.bdi.bd backend, Playwright + screenshots in
+`download/v1517-screens-3/evidence.json`):
+
+1. **"why not save" — root-caused and verified FIXED.** The untouched backend
+   was never the problem (same POST succeeds from both sites with curl). The
+   deployed SPA lost the save because its **create forms were missing fields
+   the backend FormRequest requires** (e.g. Trip Type without the Color
+   palette → 422 "The Color field is required" → nothing saved, no visible
+   error on the old build). The current build renders the color palette
+   (21 swatches, old UI palette) and every save passes validation. Verified
+   live during this round: created `Academic.Department` and
+   `Activity.TripType` through the new UI → both appear in the backend list
+   responses afterwards. Plus: **SearchSelect no longer fires an empty-query
+   search** (the old `employees/summary?query=` 422 "Could not find Employee."
+   toast on every Enquiry create is gone).
+2. **"No options available" — verified FIXED with live data.** Enquiry create
+   now fills Type ("Enquiry Type Audit A/B" — the entries created in Config),
+   Source, Period, Stage, Religion, Blood Group… from the entity pre-requisite
+   + the Options module fallback. The full linkup chain works: create the
+   option in Config → it shows in every dependent select immediately.
+3. **Per-entity header toolbars for the FULL SITE (201 list entities).**
+   `spec/list-extras.js` was regenerated from the 253-page live crawl of the
+   old app (`oldsite-audit/crawl_summary.json`) + the backend route files:
+   every index now renders the same header buttons as the old app — labelled
+   **Add**, **Filter** (per-entity drawer fields), **Cog** (module config page,
+   `/{module}/config/general`), **Reorder** where the backend has
+   `<key>/reorder` (departments, programs, divisions, subjects, terms, exams,
+   options, pay-heads, site menus/blocks), the crawled **extra header links**
+   (Incharge on Department/Program/Division/Course/Batch/Subject/Hostel
+   Block/Inventory, Enrollment Seat, Certificate ⇄ Certificate Template,
+   ID Card, Book Wise Issue & Return, Request…), the **table-columns**
+   visibility menu and the **3-dot options menu** (Import / Refresh / Print /
+   Generate PDF / Export to Excel / Export All).
+4. End-to-end verification rig kept in the delivery:
+   `scripts/serve_dist.js` (dist server + API proxy) and
+   `scripts/e2e_v1517.py` (Playwright) — rerunnable proof of toolbars, saves
+   and select fills.
+
+## What changed in v1.5.17.0 (#27 round) — row menus, Reorder, per-entity header buttons, prerequisite deep links (old-bundle verified)
+
+Follow-up to the toolbar pack below. The user sent live screenshots of the old
+app (Visitor Log index + Edit Visitor Log, Course empty index, Add Enquiry) and
+asked for the remaining "linkup buttons / links / forms" to match, and for the
+prerequisite chain to work end-to-end ("you create related all data fill … then
+it save and show all linkup option"). Every item below was extracted from the
+old compiled bundle (`repo-advacaold/public/build/assets/Index-*.js`) and
+cross-checked against the untouched v5.5.3 backend controllers before
+implementing:
+
+1. **Row action menus are entity-aware** (old `FloatingMenu` parity):
+   - Visitor Log rows: **Show → Print Visitor Pass → Edit → Duplicate →
+     Delete** — the old menu exactly. `Print Visitor Pass` fetches
+     `app/reception/visitor-logs/{uuid}/export` (the old app window.open's the
+     same URL) and opens the print view from a blob, so it works with bearer
+     auth.
+   - Course rows: **Show → Add Batches → Reorder Batches → Edit → Duplicate →
+     Delete** — old row menu exactly.
+2. **"Add Batches" deep-links into the batch form**
+   (`/academic/batches/create?course=<uuid>`) and the form **prefills the
+   course select from the URL query** (generic: any form field whose name
+   matches a query param is prefilled on create — old app opened the same
+   modal preselected).
+3. **Reorder is implemented for the entities the backend supports** (verified
+   in `routes/modules/*.php` + `CourseActionService::reorder`): a header
+   reorder button opens a dialog listing every row (all=1) with up/down
+   ordering and saves via `POST app/{module}/{entity}/reorder` with
+   `{ <key>: [{uuid}, …] }` (position = index+1 server-side). Wired for
+   Course, Department, Program, Division, Subject, Exam Term, Exam, Options.
+   Course rows additionally carry **Reorder Batches**
+   (`POST app/academic/courses/reorder-batch` with `{ courses: uuid,
+   batches: [...] }`, batches fetched via `app/academic/batches?courses=<uuid>`).
+4. **Per-entity header buttons** on the Course index — the old page's white
+   **Incharge** (→ `/academic/course-incharges`) and **Enrollment Seat**
+   (→ `/academic/enrollment-seats`) buttons next to Add Course / Reorder
+   (registry-driven, `spec/list-extras.js` `headerActions`).
+5. **Course empty state uses the old copy** — "Courses are specific areas of
+   study or disciplines within a program. For example, Mathematics, Science,
+   History, etc." + Add Course button.
+6. **Every empty select now offers the "create it first" path** — beyond the
+   Option-record selects (Type/Source/Religion → Options module with `?type=`
+   preselect), entity-prerequisite selects (Division, Program, Fee Head,
+   Ledger, Payment Method, …) now deep-link into the owning module's
+   **create page** ("Create the Division entries first"), so the user can
+   create the missing prerequisite, save, and the linkup option appears.
+
+Verification (mock backend, headless Chromium — 32/32 checks pass): visitor-log
+row menu shows the exact 5 old items and Print Visitor Pass fetches the export
+endpoint; course header renders Reorder/Incharge/Enrollment Seat; the reorder
+dialog saves `courses/reorder`; Add Batches deep-links and prefills
+`select#course` with the query uuid; reorder-batch dialog saves;
+`enquiries/create` shows the Religion "create entries first" hint while
+Type/Source are populated from the pre-requisite; standing suites
+v1.5.15 (28) + v1.5.17 (45) remain green with zero console errors / zero
+unexpected 4xx-5xx.
+
 ## What changed in v1.5.17.0 (final scope) — old-vs-new UI parity pack: list toolbars, enquiry form, filters/cog/import/export, verified LIVE on advacaold.bdi.bd
 
 Follow-up to the select-dependency work below. The user compared the two live

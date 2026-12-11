@@ -306,19 +306,34 @@ function preReqHasKey(fname) {
 function fieldOptionType(f) {
   return resolveOptionType(entityKey.value, f.optionsKey || f.n || f.name)
 }
+// Non-option prerequisite selects (division/program/fee head/ledger/...) map
+// to the owning module's list path so an empty select still shows a working
+// "Create the X entries first" deep link (old app: "first create type").
+function fieldEntityListPath(f) {
+  const name = String(f.optionsKey || f.n || f.name || '')
+  if (!name) return ''
+  const plural = name.endsWith('s') ? name : name + 's'
+  return FALLBACK_LISTS[name] || FALLBACK_LISTS[plural] || ''
+}
 function fieldCreateOptionsPath(f) {
   const t = fieldOptionType(f)
-  return t ? optionsCreatePath(t) : ''
+  if (t) return optionsCreatePath(t)
+  const p = fieldEntityListPath(f)
+  return p ? `${p}/create` : ''
 }
 function fieldOptionsListPath(f) {
   const t = fieldOptionType(f)
-  return t ? optionsListPath(t) : ''
+  if (t) return optionsListPath(t)
+  return fieldEntityListPath(f)
 }
 function fieldOptionsLabel(f) {
   const t = fieldOptionType(f)
-  if (!t) return ''
-  const found = OPTION_TYPE_LABELS[t]
-  return found || t.replace(/_/g, ' ')
+  if (t) {
+    const found = OPTION_TYPE_LABELS[t]
+    if (found) return found
+  }
+  const raw = String(f.optionsKey || f.n || f.name || '').replace(/s$/, '').replace(/_/g, ' ').trim()
+  return raw ? raw.replace(/\b\w/g, (c) => c.toUpperCase()) : ''
 }
 
 // ---- layout helpers ----
@@ -887,7 +902,28 @@ function blankRowFromFields(fields) {
 
 onMounted(async () => {
   await Promise.all([loadPreRequisite(), loadRecord()])
+  if (isCreate.value) applyQueryPrefill()
   ensureDefaultRows()
   initialized.value = true
 })
+
+// Deep-link prefill (old app opens preselected forms, e.g. the Course row
+// menu "Add Batches" → batch form with the course already chosen): any form
+// field whose name matches a URL query param (?course=<uuid>) is prefilled.
+function applyQueryPrefill() {
+  const entries = Object.entries(route.query || {}).filter(([, v]) => v !== '' && v !== undefined && v !== null)
+  if (!entries.length) return
+  const names = new Set()
+  if (layout.value) {
+    for (const group of [...(layout.value.fieldsets || []), ...(layout.value.looseFields?.length ? [{ fields: layout.value.looseFields }] : [])]) {
+      if (group.repeat) continue
+      for (const f of group.fields || []) if (f.name) names.add(f.name)
+    }
+  } else {
+    for (const f of visibleFields.value) names.add(f.n)
+  }
+  for (const [k, v] of entries) {
+    if (names.has(k) && form[k] !== undefined) form[k] = v
+  }
+}
 </script>
