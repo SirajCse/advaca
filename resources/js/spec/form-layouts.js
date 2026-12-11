@@ -11658,13 +11658,26 @@ export const formLayouts = {
   "fieldsets": [],
   "looseFields": [
    {
+    "type": "radio-group",
+    "name": "nature",
+    "labelAttr": "reception.enquiry.props.nature",
+    "model": "n.nature",
+    "labelProp": "label",
+    "valueProp": "value",
+    "required": true,
+    "currency": false,
+    "noClear": true,
+    "optionsKey": "natures",
+    "default": "admission"
+   },
+   {
     "type": "select",
     "name": "stage",
-    "label": "reception.enquiry.props.stage",
+    "label": "global.select",
+    "labelAttr": "reception.enquiry.stage.stage",
     "model": "n.stage",
     "labelProp": "name",
     "valueProp": "uuid",
-    "inputType": null,
     "required": false,
     "currency": false,
     "noClear": false,
@@ -11679,11 +11692,9 @@ export const formLayouts = {
     "model": "n.period",
     "labelProp": "name",
     "valueProp": "uuid",
-    "inputType": null,
-    "required": false,
+    "required": true,
     "currency": false,
-    "noClear": false,
-    "when": "nature==admission",
+    "noClear": true,
     "optionsKey": "periods"
    },
    {
@@ -11691,11 +11702,9 @@ export const formLayouts = {
     "name": "date",
     "label": "reception.enquiry.props.date",
     "model": "n.date",
-    "inputType": null,
-    "required": false,
+    "required": true,
     "currency": false,
-    "noClear": true,
-    "when": null
+    "noClear": true
    },
    {
     "type": "select",
@@ -11704,11 +11713,9 @@ export const formLayouts = {
     "model": "n.type",
     "labelProp": "name",
     "valueProp": "uuid",
-    "inputType": null,
     "required": false,
     "currency": false,
     "noClear": false,
-    "when": null,
     "optionsKey": "types"
    },
    {
@@ -11718,11 +11725,9 @@ export const formLayouts = {
     "model": "n.source",
     "labelProp": "name",
     "valueProp": "uuid",
-    "inputType": null,
     "required": false,
     "currency": false,
     "noClear": false,
-    "when": null,
     "optionsKey": "sources"
    },
    {
@@ -11731,10 +11736,9 @@ export const formLayouts = {
     "label": "reception.enquiry.props.name",
     "model": "n.name",
     "inputType": "text",
-    "required": false,
+    "required": true,
     "currency": false,
-    "noClear": false,
-    "when": null
+    "noClear": false
    },
    {
     "type": "input",
@@ -11742,20 +11746,21 @@ export const formLayouts = {
     "label": "reception.enquiry.props.contact_number",
     "model": "n.contactNumber",
     "inputType": "text",
-    "required": false,
+    "required": true,
     "currency": false,
-    "noClear": false,
-    "when": null
+    "noClear": false
    },
    {
     "type": "radio-group",
     "name": "gender",
+    "labelAttr": "contact.props.gender",
     "model": "n.gender",
-    "inputType": null,
+    "labelProp": "label",
+    "valueProp": "value",
     "required": false,
     "currency": false,
     "noClear": false,
-    "when": null,
+    "when": "nature==admission",
     "optionsKey": "genders"
    },
    {
@@ -11763,88 +11768,10 @@ export const formLayouts = {
     "name": "birth_date",
     "label": "contact.props.birth_date",
     "model": "n.birthDate",
-    "inputType": null,
-    "required": false,
-    "currency": false,
-    "noClear": true,
-    "when": null
-   },
-   {
-    "type": "select-search",
-    "name": "course",
-    "label": "global.select",
-    "labelAttr": "academic.course.course",
-    "model": "n.course",
-    "valueProp": "uuid",
-    "searchAction": "academic/course/list",
-    "inputType": null,
     "required": false,
     "currency": false,
     "noClear": false,
-    "when": null,
-    "endpoint": "/app/academic/courses",
-    "displayFormat": "{division.name} - {name}"
-   },
-   {
-    "type": "date",
-    "name": "anniversary_date",
-    "label": "contact.props.anniversary_date",
-    "model": "n.anniversaryDate",
-    "inputType": null,
-    "required": false,
-    "currency": false,
-    "noClear": true,
-    "when": null
-   },
-   {
-    "type": "input",
-    "name": "unique_id_number1",
-    "model": "n.uniqueIdNumber1",
-    "inputType": "text",
-    "required": false,
-    "currency": false,
-    "noClear": false,
-    "when": null
-   },
-   {
-    "type": "input",
-    "name": "unique_id_number2",
-    "model": "n.uniqueIdNumber2",
-    "inputType": "text",
-    "required": false,
-    "currency": false,
-    "noClear": false,
-    "when": null
-   },
-   {
-    "type": "input",
-    "name": "unique_id_number3",
-    "model": "n.uniqueIdNumber3",
-    "inputType": "text",
-    "required": false,
-    "currency": false,
-    "noClear": false,
-    "when": null
-   },
-   {
-    "type": "input",
-    "name": "unique_id_number4",
-    "model": "n.uniqueIdNumber4",
-    "inputType": "text",
-    "required": false,
-    "currency": false,
-    "noClear": false,
-    "when": null
-   },
-   {
-    "type": "input",
-    "name": "unique_id_number5",
-    "model": "n.uniqueIdNumber5",
-    "inputType": "text",
-    "required": false,
-    "currency": false,
-    "noClear": false,
-    "when": null
+    "when": "nature==admission"
    },
    {
     "type": "input",
@@ -11855,7 +11782,7 @@ export const formLayouts = {
     "required": false,
     "currency": false,
     "noClear": false,
-    "when": null
+    "when": "nature==admission"
    },
    {
     "type": "input",
@@ -11866,7 +11793,7 @@ export const formLayouts = {
     "required": false,
     "currency": false,
     "noClear": false,
-    "when": null
+    "when": "nature==admission"
    },
    {
     "type": "input",
@@ -11877,45 +11804,20 @@ export const formLayouts = {
     "required": false,
     "currency": false,
     "noClear": false,
-    "when": null
+    "when": "nature==admission"
    },
    {
     "type": "select",
     "name": "blood_group",
     "label": "contact.props.blood_group",
     "model": "n.bloodGroup",
-    "inputType": null,
-    "required": false,
-    "currency": false,
-    "noClear": false,
-    "when": null,
-    "optionsKey": "bloodGroups"
-   },
-   {
-    "type": "select",
-    "name": "locality",
-    "label": "contact.props.locality",
-    "model": "n.locality",
     "labelProp": "label",
     "valueProp": "value",
-    "inputType": null,
     "required": false,
     "currency": false,
     "noClear": false,
-    "when": null,
-    "optionsKey": "localities"
-   },
-   {
-    "type": "select",
-    "name": "marital_status",
-    "label": "contact.props.marital_status",
-    "model": "n.maritalStatus",
-    "inputType": null,
-    "required": false,
-    "currency": false,
-    "noClear": false,
-    "when": null,
-    "optionsKey": "maritalStatuses"
+    "when": "nature==admission",
+    "optionsKey": "bloodGroups"
    },
    {
     "type": "select",
@@ -11925,89 +11827,80 @@ export const formLayouts = {
     "model": "n.religion",
     "labelProp": "name",
     "valueProp": "uuid",
-    "inputType": null,
     "required": false,
     "currency": false,
     "noClear": false,
-    "when": null,
+    "when": "nature==admission",
     "optionsKey": "religions"
    },
    {
-    "type": "select",
-    "name": "caste",
-    "label": "contact.caste.caste",
-    "model": "n.caste",
-    "labelProp": "name",
+    "type": "select-search",
+    "name": "course",
+    "label": "global.select",
+    "labelAttr": "academic.course.course",
+    "model": "n.course",
     "valueProp": "uuid",
-    "inputType": null,
+    "searchAction": "academic/course/list",
+    "endpoint": "/app/academic/courses",
+    "displayFormat": "{division.name} - {name}",
     "required": false,
     "currency": false,
     "noClear": false,
-    "when": null,
-    "optionsKey": "castes"
-   },
-   {
-    "type": "select",
-    "name": "category",
-    "label": "contact.category.category",
-    "model": "n.category",
-    "labelProp": "name",
-    "valueProp": "uuid",
-    "inputType": null,
-    "required": false,
-    "currency": false,
-    "noClear": false,
-    "when": null,
-    "optionsKey": "categories"
+    "when": "nature==admission"
    },
    {
     "type": "input",
     "name": "email",
     "label": "reception.enquiry.props.email",
     "model": "n.email",
-    "inputType": "text",
+    "inputType": "email",
     "required": false,
     "currency": false,
     "noClear": false,
-    "when": null
+    "when": "nature==other"
    },
    {
-    "type": "select-search",
+    "type": "search-select",
     "name": "employee",
     "label": "reception.enquiry.props.assigned_to",
     "model": "n.employee",
     "valueProp": "uuid",
     "searchAction": "employee/summary",
-    "inputType": null,
+    "endpoint": "/app/employees/summary",
     "required": false,
     "currency": false,
-    "noClear": false,
-    "when": null,
-    "endpoint": "/app/employees/summary"
+    "noClear": false
    },
    {
     "type": "textarea",
     "name": "description",
     "label": "reception.enquiry.props.description",
     "model": "n.description",
-    "inputType": null,
     "required": false,
     "currency": false,
-    "noClear": false,
-    "when": null
+    "noClear": false
    },
    {
     "type": "textarea",
     "name": "remarks",
     "label": "reception.enquiry.props.remarks",
     "model": "n.remarks",
-    "inputType": null,
     "required": false,
     "currency": false,
-    "noClear": false,
-    "when": null
+    "noClear": false
+   },
+   {
+    "type": "file",
+    "name": "media_hash",
+    "labelText": "Upload File",
+    "model": "n.media",
+    "required": false,
+    "currency": false,
+    "noClear": true,
+    "module": "enquiry"
    }
-  ]
+  ],
+  "cols": 4
  },
  "Reception.GatePass": {
   "preRequisite": [

@@ -3,8 +3,10 @@
 // APP LIVE DOM (spec/form-layouts.js, regenerated from advacaold.bdi.bd).
 // Supported types: input (text/number/email/date/time/password/url/tel/currency),
 // textarea, select, radio-group, date, time, switch, checkbox, name-input,
-// search-select (select-search), media, custom-field, address-input, autosuggest.
-import { computed } from 'vue'
+// search-select (select-search), media, file (old Upload File widget —
+// pre-uploads to app/medias and carries media_hash[] into the save payload),
+// custom-field, address-input, autosuggest.
+import { computed, ref } from 'vue'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -31,9 +33,12 @@ const props = defineProps({
   createOptionsPath: { type: String, default: '' },
   optionsListPath: { type: String, default: '' },
   optionsTypeLabel: { type: String, default: '' },
+  // file field: upload batch token seeded by the form (HasMedia::addMedia
+  // matches media rows by this token on save)
+  token: { type: String, default: '' },
 })
 
-const emit = defineEmits(['update:modelValue', 'selected'])
+const emit = defineEmits(['update:modelValue', 'selected', 'update:token'])
 
 // <datalist> id for autosuggest fields (unique per field name)
 const autoId = computed(() => `autosuggest-${(props.field.name || 'x').replace(/[^a-z0-9_]/gi, '')}`)
@@ -44,6 +49,8 @@ const autoSuggestions = computed(() => {
 
 const label = computed(() => {
   const f = props.field
+  // literal label (old "Upload File" button-style widget labels)
+  if (f.labelText) return f.labelText
   if (!f.label) return ''
   const t = props.trans(f.label)
   // "Select :attribute" — the attribute comes from the inner $trans key
@@ -108,6 +115,55 @@ function setNamePart(part, val) {
 
 function onCheck(checked) {
   emit('update:modelValue', checked === true)
+}
+
+// ---- file field (old Upload File widget) ----
+// Mirrors the old app: pick files -> each is POSTed to app/medias (multipart:
+// file, token, hash, module) -> the returned hash list rides the save payload
+// as media_hash[] (HasMedia::addMedia matches rows by meta->hash + token).
+import http from '@/lib/http'
+import { X, Upload } from 'lucide-vue-next'
+
+const uploadedFiles = ref([])
+const fileBusy = ref(false)
+const fileError = ref('')
+
+async function onPickFiles(ev) {
+  const files = Array.from(ev.target?.files || [])
+  if (!files.length) return
+  fileBusy.value = true
+  fileError.value = ''
+  const hashes = Array.isArray(props.modelValue) ? [...props.modelValue] : []
+  const usedToken = props.token || crypto.randomUUID()
+  if (usedToken !== props.token) emit('update:token', usedToken)
+  for (const file of files) {
+    try {
+      const hash = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`
+      const fd = new FormData()
+      fd.append('file', file)
+      fd.append('token', usedToken)
+      fd.append('hash', hash)
+      fd.append('module', props.field.module || 'enquiry')
+      const { data } = await http.post('medias', fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+      const row = data?.item || data || {}
+      hashes.push(hash)
+      uploadedFiles.value.push({ hash, uuid: row.uuid, name: row.name || file.name, size: row.size || '' })
+    } catch (e) {
+      fileError.value = e?.response?.data?.message || `${file.name} could not be uploaded.`
+    }
+  }
+  emit('update:modelValue', hashes)
+  fileBusy.value = false
+  if (ev.target) ev.target.value = ''
+}
+
+async function removeFile(item) {
+  try {
+    if (item.uuid) await http.delete(`medias/${item.uuid}`)
+  } catch { /* temp row may already be cleaned server-side */ }
+  uploadedFiles.value = uploadedFiles.value.filter((f) => f.hash !== item.hash)
+  const hashes = (Array.isArray(props.modelValue) ? props.modelValue : []).filter((h) => h !== item.hash)
+  emit('update:modelValue', hashes)
 }
 </script>
 
@@ -238,6 +294,35 @@ function onCheck(checked) {
     <template v-else-if="field.type === 'media'">
       <Label :for="field.name">{{ label }}</Label>
       <Input :id="field.name" type="file" :disabled="disabled" @change="emit('update:modelValue', $event.target.files?.[0] || '')" />
+      <p v-if="errText" class="text-xs text-destructive">{{ errText }}</p>
+    </template>
+
+    <!-- file: old Upload File widget (pre-upload to app/medias, save carries hashes) -->
+    <template v-else-if="field.type === 'file'">
+      <Label class="sr-only">{{ label }}</Label>
+      <div class="flex flex-wrap items-center gap-3">
+        <label
+          class="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
+          :class="disabled || fileBusy ? 'pointer-events-none opacity-60' : ''"
+        >
+          <Upload class="h-4 w-4" /> {{ fileBusy ? 'Uploading...' : (label || 'Upload File') }}
+          <input type="file" class="hidden" multiple @change="onPickFiles" />
+        </label>
+        <span v-if="uploadedFiles.length" class="text-xs text-muted-foreground">{{ uploadedFiles.length }} file(s) ready</span>
+      </div>
+      <div v-if="uploadedFiles.length" class="flex flex-wrap gap-2 pt-1">
+        <span
+          v-for="f2 in uploadedFiles"
+          :key="f2.hash"
+          class="inline-flex items-center gap-1.5 rounded-md border bg-muted/40 px-2.5 py-1 text-xs text-muted-foreground"
+        >
+          {{ f2.name }}
+          <button type="button" class="text-destructive hover:opacity-80" @click="removeFile(f2)">
+            <X class="h-3.5 w-3.5" />
+          </button>
+        </span>
+      </div>
+      <p v-if="fileError" class="text-xs text-destructive">{{ fileError }}</p>
       <p v-if="errText" class="text-xs text-destructive">{{ errText }}</p>
     </template>
 

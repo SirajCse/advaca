@@ -2,18 +2,217 @@
   <div class="space-y-4">
     <PageHeader :title="pageTitle" :navs="navs">
       <template #default>
-        <Button v-if="createRoute" class="hidden sm:inline-flex" size="sm" @click="goCreate">
-          <Plus class="mr-1.5 h-4 w-4" /> {{ trans('global.add', { attribute: singularLabel }) }}
-        </Button>
-        <Button v-if="createRoute" class="sm:hidden" size="icon" @click="goCreate">
-          <Plus class="h-4 w-4" />
-        </Button>
+        <!-- old-app action bar: Add / Filter / Cog / Columns / Options-dots -->
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <Button v-if="createRoute" size="sm" @click="goCreate">
+            <Plus class="mr-1.5 h-4 w-4" /> {{ trans('global.add', { attribute: singularLabel }) }}
+          </Button>
+          <Button v-if="createRoute" class="sm:hidden" size="icon" @click="goCreate">
+            <Plus class="h-4 w-4" />
+          </Button>
+
+          <Button
+            v-if="filterFields.length"
+            variant="outline"
+            size="icon"
+            :class="showFilter ? 'bg-primary text-primary-foreground hover:bg-primary' : ''"
+            title="Filter"
+            @click="toggleFilter"
+          >
+            <Filter class="h-4 w-4" />
+          </Button>
+
+          <Button
+            v-if="configPanel"
+            variant="outline"
+            size="icon"
+            :class="showConfig ? 'bg-primary text-primary-foreground hover:bg-primary' : ''"
+            title="Config"
+            @click="toggleConfig"
+          >
+            <Settings class="h-4 w-4" />
+          </Button>
+
+          <DropdownMenu v-if="visibleColumns.length">
+            <DropdownMenuTrigger as-child>
+              <Button variant="outline" size="icon" title="Columns">
+                <Columns3 class="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" class="w-56">
+              <DropdownMenuCheckboxItem
+                v-for="col in selectableColumns"
+                :key="col.k"
+                :checked="!hiddenCols.has(col.k)"
+                @update:checked="(v) => toggleColumn(col.k, v)"
+                @click.stop
+              >
+                {{ col.l === 'selectAll' ? 'Select All' : col.l }}
+              </DropdownMenuCheckboxItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger as-child>
+              <Button variant="outline" size="icon" title="Open options">
+                <MoreVertical class="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" class="w-48">
+              <DropdownMenuItem v-if="importEndpoint" @click="showImport = !showImport">
+                <Upload class="mr-2 h-4 w-4" /> Import
+              </DropdownMenuItem>
+              <DropdownMenuItem @click="reload(currentPage)">
+                <RefreshCw class="mr-2 h-4 w-4" /> Refresh
+              </DropdownMenuItem>
+              <DropdownMenuItem @click="printList">
+                <Printer class="mr-2 h-4 w-4" /> Print
+              </DropdownMenuItem>
+              <DropdownMenuItem @click="printList">
+                <FileText class="mr-2 h-4 w-4" /> Generate PDF
+              </DropdownMenuItem>
+              <DropdownMenuItem @click="exportRows(false)">
+                <FileSpreadsheet class="mr-2 h-4 w-4" /> Export to Excel
+              </DropdownMenuItem>
+              <DropdownMenuItem v-if="extras.exportAll" @click="exportRows(true)">
+                <FileSpreadsheet class="mr-2 h-4 w-4" /> Export All to Excel
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </template>
     </PageHeader>
 
     <Alert v-if="listError" variant="destructive">
       <AlertDescription>{{ listError }}</AlertDescription>
     </Alert>
+
+    <!-- Filter panel (old drawer fields, inline card) -->
+    <Card v-if="showFilter && filterFields.length" class="rounded-lg border shadow-sm">
+      <CardHeader class="pb-2">
+        <CardTitle>Filter</CardTitle>
+      </CardHeader>
+      <CardContent class="space-y-4">
+        <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <template v-for="ff in filterFields" :key="ff.n">
+            <div v-if="ff.t === 'radio'" class="space-y-1.5">
+              <Label>{{ ff.l }}</Label>
+              <RadioGroup
+                :model-value="String(filterForm[ff.n] ?? '')"
+                class="flex flex-wrap items-center gap-4"
+                @update:model-value="(v) => (filterForm[ff.n] = v)"
+              >
+                <div v-for="o in filterOptions(ff)" :key="o.value" class="flex items-center gap-2">
+                  <RadioGroupItem :id="`f-${ff.n}-${o.value}`" :value="o.value" />
+                  <Label :for="`f-${ff.n}-${o.value}`" class="cursor-pointer font-normal">{{ o.label }}</Label>
+                </div>
+              </RadioGroup>
+            </div>
+            <div v-else-if="ff.t === 'select'" class="space-y-1.5">
+              <Label :for="`f-${ff.n}`">{{ ff.l }}</Label>
+              <select
+                :id="`f-${ff.n}`"
+                :value="filterForm[ff.n] ?? ''"
+                class="flex h-9 w-full rounded-md border border-input bg-white px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                @change="filterForm[ff.n] = $event.target.value"
+              >
+                <option value="">{{ ff.l }}</option>
+                <option v-for="o in filterOptions(ff)" :key="o.value" :value="o.value">{{ o.label }}</option>
+              </select>
+            </div>
+            <div v-else-if="ff.t === 'search-select'" class="space-y-1.5">
+              <SearchSelect
+                :model-value="filterForm[ff.n] ?? ''"
+                :label="ff.l"
+                :name="ff.n"
+                :endpoint="ff.endpoint"
+                :value-prop="ff.valueProp || 'uuid'"
+                :label-prop="ff.labelProp || 'name'"
+                :display-format="ff.displayFormat || ''"
+                placeholder="Type to search..."
+                @update:model-value="(v) => (filterForm[ff.n] = v)"
+              />
+            </div>
+            <div v-else class="space-y-1.5">
+              <Label :for="`f-${ff.n}`">{{ ff.l }}</Label>
+              <flat-pickr
+                v-if="ff.t === 'date'"
+                :model-value="filterForm[ff.n] || ''"
+                :config="{ dateFormat: 'Y-m-d' }"
+                :placeholder="ff.l"
+                @update:model-value="(v) => (filterForm[ff.n] = v || '')"
+              />
+              <Input
+                v-else
+                :id="`f-${ff.n}`"
+                :model-value="filterForm[ff.n] ?? ''"
+                :placeholder="ff.l"
+                @update:model-value="(v) => (filterForm[ff.n] = v)"
+              />
+            </div>
+          </template>
+        </div>
+        <div class="flex items-center justify-end gap-2">
+          <Button variant="destructive" size="sm" @click="clearFilters">Cancel</Button>
+          <Button size="sm" @click="applyFilters">Filter</Button>
+        </div>
+      </CardContent>
+    </Card>
+
+    <!-- Import panel (old inline import: Upload File + Validate File + Cancel) -->
+    <Card v-if="showImport && importEndpoint" class="rounded-lg border shadow-sm">
+      <CardHeader class="pb-2">
+        <CardTitle>Import</CardTitle>
+      </CardHeader>
+      <CardContent class="space-y-4">
+        <div class="flex justify-center py-6">
+          <label class="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90">
+            <Upload class="h-4 w-4" /> Upload File
+            <input type="file" class="hidden" accept=".xlsx,.xls,.csv" @change="onImportFile" />
+          </label>
+        </div>
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <Checkbox id="import-validate" :checked="importValidate" @update:checked="(v) => (importValidate = v)" />
+            <Label for="import-validate">Validate File</Label>
+          </div>
+          <Button variant="destructive" size="sm" @click="showImport = false">Cancel</Button>
+        </div>
+        <Alert v-if="importMessage" :variant="importError ? 'destructive' : 'default'">
+          <AlertDescription>{{ importMessage }}</AlertDescription>
+        </Alert>
+      </CardContent>
+    </Card>
+
+    <!-- Config panel (old Cog: module number configs) -->
+    <Card v-if="showConfig && configPanel" class="rounded-lg border shadow-sm">
+      <CardHeader class="pb-2">
+        <CardTitle>{{ configPanel.title || 'Config' }}</CardTitle>
+      </CardHeader>
+      <CardContent class="space-y-4">
+        <div
+          v-for="grp in configPanel.groups"
+          :key="grp.label"
+          class="grid gap-4 rounded-lg border p-4 md:grid-cols-2 xl:grid-cols-3"
+        >
+          <div class="md:col-span-2 xl:col-span-3 text-sm font-semibold text-muted-foreground">{{ grp.label }}</div>
+          <div v-for="key in grp.keys" :key="key" class="space-y-1.5">
+            <Label :for="`cfg-${key}`">{{ configPanel.labels?.[key] || key.replace(/_/g, ' ') }}</Label>
+            <Input
+              :id="`cfg-${key}`"
+              :type="key.endsWith('_digit') ? 'number' : 'text'"
+              :model-value="configForm[key] ?? ''"
+              @update:model-value="(v) => (configForm[key] = v)"
+            />
+          </div>
+        </div>
+        <div class="flex items-center justify-end gap-2">
+          <Button variant="outline" size="sm" @click="resetConfigForm">Reset</Button>
+          <Button variant="destructive" size="sm" @click="showConfig = false">Cancel</Button>
+          <Button size="sm" :disabled="configSaving" @click="saveConfig">{{ configSaving ? 'Saving...' : 'Save' }}</Button>
+        </div>
+      </CardContent>
+    </Card>
 
     <ParentTransition :visibility="initialized">
       <Card class="rounded-lg border shadow-sm">
@@ -49,10 +248,14 @@
             <Skeleton v-for="i in 5" :key="i" class="h-9 w-full" />
           </div>
 
-          <!-- empty -->
-          <div v-else-if="!rows.length" class="flex flex-col items-center justify-center gap-2 py-16 text-muted-foreground">
-            <Inbox class="h-10 w-10 opacity-40" />
-            <p class="text-sm">No {{ pageTitle.toLowerCase() }} found</p>
+          <!-- empty (old rich empty state) -->
+          <div v-else-if="!rows.length" class="flex flex-col items-center justify-center gap-3 py-16 text-center">
+            <ListTodo class="h-10 w-10 text-muted-foreground/50" />
+            <p class="text-lg text-muted-foreground">Manage all {{ pageTitle }}</p>
+            <p class="max-w-2xl text-sm text-muted-foreground">{{ emptyText }}</p>
+            <Button v-if="createRoute" size="sm" class="mt-1" @click="goCreate">
+              {{ trans('global.add', { attribute: singularLabel }) }}
+            </Button>
           </div>
 
           <!-- table -->
@@ -60,11 +263,10 @@
             <Table>
               <TableHeader>
                 <TableRow class="bg-muted/50 hover:bg-muted/50">
-                  <TableHead class="w-12 text-center">#</TableHead>
                   <TableHead
-                    v-for="col in columns"
+                    v-for="col in visibleColumns"
                     :key="col.k"
-                    :class="['whitespace-nowrap', col.s && col.k !== 'selectAll' ? 'cursor-pointer select-none' : '']"
+                    :class="['whitespace-nowrap text-xs uppercase tracking-wide', col.s && col.k !== 'selectAll' ? 'cursor-pointer select-none' : '']"
                     @click="col.s && col.k !== 'selectAll' && sortBy(col.k)"
                   >
                     <Checkbox v-if="col.k === 'selectAll'" disabled />
@@ -73,15 +275,12 @@
                       <ArrowUpDown v-if="col.s" class="h-3 w-3 opacity-40" :class="sortKey === col.k ? 'opacity-100' : ''" />
                     </span>
                   </TableHead>
-                  <TableHead v-if="hasActions" class="w-16 text-center">Action</TableHead>
+                  <TableHead v-if="hasActions" class="w-16 text-center"></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 <TableRow v-for="(row, idx) in rows" :key="row.uuid || idx" class="group">
-                  <TableCell class="text-center text-xs text-muted-foreground">
-                    {{ (currentPage - 1) * perPageNum + idx + 1 }}
-                  </TableCell>
-                  <TableCell v-for="col in columns" :key="col.k" class="max-w-[280px]">
+                  <TableCell v-for="col in visibleColumns" :key="col.k" class="max-w-[280px]">
                     <Checkbox v-if="col.k === 'selectAll'" disabled />
                     <div v-else class="truncate">
                       {{ cellValue(row, col) }}
@@ -117,27 +316,37 @@
           </div>
         </CardContent>
 
-        <!-- pagination -->
-        <div v-if="lastPage > 1" class="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-3 text-sm text-muted-foreground">
-          <span>Showing {{ from }}–{{ to }} of {{ total }}</span>
-          <div class="flex items-center gap-1">
-            <Button variant="outline" size="icon" class="h-8 w-8" :disabled="currentPage <= 1" @click="goPage(currentPage - 1)">
-              <ChevronLeft class="h-4 w-4" />
-            </Button>
-            <template v-for="p in pageNumbers" :key="p">
-              <Button
-                variant="outline"
-                size="icon"
-                class="h-8 w-8"
-                :class="p === currentPage ? 'bg-primary text-primary-foreground hover:bg-primary' : ''"
-                @click="goPage(p)"
-              >
-                {{ p }}
+        <!-- pagination (old: "Showing X to Y of Z results" + per page + pager) -->
+        <div v-if="lastPage > 1 || rows.length" class="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-3 text-sm text-muted-foreground">
+          <span>Showing {{ from }} to {{ to }} of {{ total }} results</span>
+          <div class="flex items-center gap-2">
+            <Select v-model="perPage">
+              <SelectTrigger class="h-8 w-[110px] bg-white text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="n in perPageOptions" :key="n" :value="String(n)">{{ n }} per page</SelectItem>
+              </SelectContent>
+            </Select>
+            <div v-if="lastPage > 1" class="flex items-center gap-1">
+              <Button variant="outline" size="icon" class="h-8 w-8" :disabled="currentPage <= 1" @click="goPage(currentPage - 1)">
+                <ChevronLeft class="h-4 w-4" />
               </Button>
-            </template>
-            <Button variant="outline" size="icon" class="h-8 w-8" :disabled="currentPage >= lastPage" @click="goPage(currentPage + 1)">
-              <ChevronRight class="h-4 w-4" />
-            </Button>
+              <template v-for="p in pageNumbers" :key="p">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  class="h-8 w-8"
+                  :class="p === currentPage ? 'bg-primary text-primary-foreground hover:bg-primary' : ''"
+                  @click="goPage(p)"
+                >
+                  {{ p }}
+                </Button>
+              </template>
+              <Button variant="outline" size="icon" class="h-8 w-8" :disabled="currentPage >= lastPage" @click="goPage(currentPage + 1)">
+                <ChevronRight class="h-4 w-4" />
+              </Button>
+            </div>
           </div>
         </div>
       </Card>
@@ -146,14 +355,17 @@
 </template>
 
 <script setup>
-import { computed, ref, watch, onMounted } from 'vue'
+import { computed, reactive, ref, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Swal from 'sweetalert2'
-import { Card, CardContent } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Checkbox } from '@/components/ui/checkbox'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select'
@@ -161,33 +373,235 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Checkbox } from '@/components/ui/checkbox'
 import PageHeader from '@/views/Components/PageHeader.vue'
+import SearchSelect from '@/views/Components/SearchSelect.vue'
+import flatPickr from '@/views/Components/flat-pickr.vue'
 import ParentTransition from '@/views/Layouts/ParentTransition.vue'
 import { trans } from '@/spec/lang'
 import { createCrudApi, normalizeList } from '@/api/crud'
 import { resolveKey, displayValue } from '@/lib/helpers'
+import { listExtras, configPanelFor } from '@/spec/list-extras'
+import http from '@/lib/http'
 import {
-  Plus, Search, Inbox, ChevronLeft, ChevronRight, MoreVertical, Eye, Pencil, Copy, Trash2, ArrowUpDown,
+  Plus, Search, ChevronLeft, ChevronRight, MoreVertical, Eye, Pencil, Copy, Trash2, ArrowUpDown,
+  Filter, Settings, Columns3, Upload, RefreshCw, Printer, FileText, FileSpreadsheet, ListTodo,
 } from 'lucide-vue-next'
 
 const route = useRoute()
 const router = useRouter()
 
 const entity = computed(() => route.meta.entity || {})
+const entityKey = computed(() => route.meta.entityKey || '')
 const pageTitle = computed(() => route.meta.pageTitle || entity.value.label || '')
 const singularLabel = computed(() => route.meta.singularLabel || pageTitle.value)
+const extras = computed(() => listExtras(entityKey.value))
 const columns = computed(() => (entity.value.columns || []).filter((c) => c.k))
+const selectableColumns = computed(() => columns.value.filter((c) => c.k !== 'selectAll' || true))
 const keySearch = computed(() => !!route.meta.keySearch)
 const keySearchLabel = computed(() => route.meta.keySearchLabel || 'Search...')
+const emptyText = computed(() => extras.value.emptyText || `${pageTitle.value} module — record and manage every entry from this page.`)
+const filterFields = computed(() => extras.value.filters || [])
+const configPanel = computed(() => configPanelFor(entityKey.value))
+const importEndpoint = computed(() => {
+  if (!extras.value.import || !entity.value.endpoints?.index) return ''
+  return `${String(entity.value.endpoints.index).replace(/\/$/, '')}/import`
+})
 
 const createRoute = computed(() => route.meta.actions?.create || null)
 const editRoute = computed(() => route.meta.actions?.edit || null)
 const showRoute = computed(() => route.meta.actions?.show || null)
 const duplicateRoute = computed(() => route.meta.actions?.duplicate || null)
 const hasActions = computed(() => !!(createRoute.value || editRoute.value || showRoute.value || duplicateRoute.value || route.meta.actions?.destroy))
+
+// ---- column visibility (old table-columns menu; persisted per entity) ----
+const COLS_STORE = 'advaca-cols'
+const hiddenCols = ref(new Set())
+try {
+  const saved = JSON.parse(localStorage.getItem(COLS_STORE) || '{}')
+  if (saved[entityKey.value]) hiddenCols.value = new Set(saved[entityKey.value])
+  else if (extras.value.defaultHidden) hiddenCols.value = new Set(extras.value.defaultHidden)
+} catch { /* ignore */ }
+function persistCols() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(COLS_STORE) || '{}')
+    saved[entityKey.value] = [...hiddenCols.value]
+    localStorage.setItem(COLS_STORE, JSON.stringify(saved))
+  } catch { /* ignore */ }
+}
+function toggleColumn(k, visible) {
+  const next = new Set(hiddenCols.value)
+  if (visible) next.delete(k)
+  else next.add(k)
+  hiddenCols.value = next
+  persistCols()
+}
+const visibleColumns = computed(() => columns.value.filter((c) => !hiddenCols.value.has(c.k)))
+
+// ---- panels ----
+const showFilter = ref(false)
+const showImport = ref(false)
+const showConfig = ref(false)
+const filterForm = reactive({})
+const importValidate = ref(false)
+const importMessage = ref('')
+const importError = ref(false)
+const importBusy = ref(false)
+const configForm = reactive({})
+const configSaving = ref(false)
+const panelPreReq = ref({})
+
+function toggleFilter() {
+  showFilter.value = !showFilter.value
+  if (showFilter.value && filterFields.value.length && !Object.keys(panelPreReq.value).length) loadFilterPreReq()
+}
+function toggleConfig() {
+  showConfig.value = !showConfig.value
+  if (showConfig.value && configPanel.value && !Object.keys(configForm).length) loadConfig()
+}
+function resetConfigForm() {
+  loadConfig()
+}
+
+function filterOptions(ff) {
+  if (ff.options && ff.options.length) return ff.options
+  const key = ff.optionsKey
+  if (!key) return []
+  const groups = [panelPreReq.value]
+  for (const g of groups) {
+    const v = g?.[key]
+    if (Array.isArray(v) && v.length) {
+      const lp = ff.labelProp || 'label'
+      const vp = ff.valueProp || 'value'
+      return v.map((o) => (typeof o === 'object'
+        ? { value: o[vp] ?? o.uuid ?? o.id ?? o.value ?? '', label: String(o[lp] ?? o.name ?? o.label ?? '') }
+        : { value: o, label: String(o) }))
+    }
+  }
+  return []
+}
+
+async function loadFilterPreReq() {
+  if (!entity.value.endpoints?.preRequisite) return
+  try {
+    panelPreReq.value = await createCrudApi({ preRequisite: entity.value.endpoints.preRequisite }).preRequisite()
+  } catch { /* filter options degrade gracefully */ }
+}
+
+async function loadConfig() {
+  try {
+    const { data } = await http.get('config', { params: { type: configPanel.value.configType } })
+    const cfg = data?.data ?? data ?? {}
+    for (const grp of configPanel.value.groups) {
+      for (const key of grp.keys) configForm[key] = cfg[key] ?? ''
+    }
+  } catch { /* panel stays empty, save reports the error */ }
+}
+
+async function saveConfig() {
+  configSaving.value = true
+  try {
+    await http.post('config', { type: configPanel.value.configType, ...configForm })
+    Swal.fire({ icon: 'success', text: 'Config updated.', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false })
+  } catch (e) {
+    const msg = e?.response?.data?.message || (e?.response?.data?.errors?.message) || 'Config could not be saved.'
+    Swal.fire({ icon: 'error', text: msg, toast: true, position: 'top-end', timer: 4000, showConfirmButton: false })
+  } finally {
+    configSaving.value = false
+  }
+}
+
+function applyFilters() {
+  const q = {}
+  for (const ff of filterFields.value) {
+    const v = filterForm[ff.n]
+    if (v !== '' && v !== undefined && v !== null) q[ff.n] = v
+  }
+  filterQuery.value = q
+  reload(1)
+  showFilter.value = false
+}
+
+function clearFilters() {
+  for (const ff of filterFields.value) filterForm[ff.n] = ''
+  filterQuery.value = {}
+  reload(1)
+  showFilter.value = false
+}
+
+async function onImportFile(ev) {
+  const file = ev.target?.files?.[0]
+  if (!file || !importEndpoint.value) return
+  importBusy.value = true
+  importMessage.value = ''
+  try {
+    const fd = new FormData()
+    fd.append('file', file)
+    if (importValidate.value) fd.append('validate_only', '1')
+    const { data } = await http.post(importEndpoint.value, fd, { headers: { 'Content-Type': 'multipart/form-data' } })
+    importError.value = false
+    importMessage.value = data?.message || 'Import completed.'
+    reload(1)
+  } catch (e) {
+    importError.value = true
+    importMessage.value = e?.response?.data?.message || 'Import failed. Please check the file format.'
+  } finally {
+    importBusy.value = false
+    if (ev.target) ev.target.value = ''
+  }
+}
+
+// ---- print / exports (old behaviour: print CSS / export endpoints) ----
+function printList() {
+  window.print()
+}
+
+function csvEscape(v) {
+  const s = v === null || v === undefined ? '' : String(v)
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+}
+
+function downloadCsv(rowsOut, colsOut, name) {
+  const head = colsOut.filter((c) => c.k !== 'selectAll').map((c) => csvEscape(c.l)).join(',')
+  const body = rowsOut.map((r) => colsOut.filter((c) => c.k !== 'selectAll').map((c) => csvEscape(displayValue(resolveKey(r, c.k)))).join(',')).join('\n')
+  const blob = new Blob([`\uFEFF${head}\n${body}`], { type: 'text/csv;charset=utf-8;' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${name || pageTitle.value || 'export'}-${new Date().toISOString().slice(0, 10)}.csv`
+  a.click()
+  URL.revokeObjectURL(url)
+}
+
+async function exportRows(all) {
+  const colsOut = visibleColumns.value
+  try {
+    if (entity.value.endpoints?.export !== false && entity.value.endpoints?.index) {
+      // old app hits the server export endpoint (Excel) with current filters
+      const base = String(entity.value.endpoints.index).replace(/\/$/, '')
+      const params = { ...(route.meta.listParams || {}), ...(filterQuery.value || {}) }
+      if (all) params.output = 'export_all_excel'
+      const resp = await http.get(`${base}/export`, { params, responseType: 'blob' })
+      const url = URL.createObjectURL(resp.data)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `${(route.meta.pageTitle || 'export').replace(/\s+/g, '-').toLowerCase()}-${new Date().toISOString().slice(0, 10)}.xls`
+      a.click()
+      URL.revokeObjectURL(url)
+      return
+    }
+  } catch { /* endpoint missing / permission — fall back to local CSV */ }
+  if (all) {
+    try {
+      const resp = await api.list({ current_page: 1, per_page: 1000, ...filterQuery.value })
+      const norm = normalizeList(resp)
+      downloadCsv(norm.rows, colsOut, `${pageTitle.value}-all`)
+    } catch { /* interceptor toasts */ }
+    return
+  }
+  downloadCsv(rows.value, colsOut, pageTitle.value)
+}
 
 const initialized = ref(false)
 const loading = ref(false)
@@ -200,6 +614,7 @@ const perPageNum = ref(20)
 const sortKey = ref('')
 const sortOrder = ref('asc')
 const search = ref('')
+const filterQuery = ref({})
 
 const perPageOptions = [10, 20, 50, 100]
 const perPage = ref('20')
@@ -230,6 +645,7 @@ async function fetchRows() {
       order: sortOrder.value,
       search: search.value || undefined,
       ...(route.meta.listParams || {}),
+      ...(filterQuery.value || {}),
       // passQuery entities forward the URL query (?type=enquiry_source on the
       // Options list, ?status=alumni on student lists...)
       ...(route.meta.passQuery ? Object.fromEntries(Object.entries(route.query).filter(([, v]) => v !== '' && v !== undefined && v !== null)) : {}),

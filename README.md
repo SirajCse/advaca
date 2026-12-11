@@ -16,7 +16,91 @@ FormRequests and ListServices.
 - api base: `/api/v1` (RouteServiceProvider `VERSION_PATH = '/v1'`)
 - Sanctum bearer-token auth + CSRF meta tag
 
-## What changed in v1.5.17.0 — every form's data fields + select dependencies, orderly (live-verified on advaca.bdi.bd)
+## What changed in v1.5.17.0 (final scope) — old-vs-new UI parity pack: list toolbars, enquiry form, filters/cog/import/export, verified LIVE on advacaold.bdi.bd
+
+Follow-up to the select-dependency work below. The user compared the two live
+sites again and reported: (1) every **index page header** on the new site only
+has the Add button while the old site has the full action bar (Add / Filter /
+Cog / column picker / options menu with Import-Refresh-Print-PDF-Excel), and
+(2) the **create/edit forms** still differ field-by-field. This release was
+built against a fresh authenticated screenshot + API audit of the old site
+(admin@example.com on advacaold.bdi.bd, 2026-11-30), so every item below is
+**observed live, not guessed**:
+
+1. **Index header action bar is now 1:1 with the old app** on every generic
+   list page: `Add X` (primary), **Filter** (funnel), **Config** (cog),
+   **column picker** (table-columns menu, per-entity persisted in localStorage)
+   and the **⋯ options menu** — Import (entities with an import route),
+   Refresh, Print, Generate PDF, Export to Excel
+   (`GET app/{module}/{entity}/export` with the current filters — the real
+   server Excel download, e.g. `app/reception/enquiries/export`),
+   Export All to Excel (same + `output=export_all_excel`, verified against
+   EnquiryListService::paginate). Local CSV fallback keeps exports working
+   when a module has no export controller.
+2. **Filter panel** (inline card, old drawer fields): Enquiry filter carries
+   Enquiry #, Nature, Name, Contact Number, Gender radios, Period, Stage, Type,
+   Source, Status, Assigned To (search), Course (search), Date From/To,
+   Previous Institute, Created By — filter param names verified against
+   EnquiryListService (`types[]`, `sources[]`, `stages[]`, `employees[]`,
+   `courses[]`, `name`, `contact_number`, `gender`, `status`,
+   `start_date/end_date`, `previous_institute`, `created_by`). Period filter:
+   Name / Code / Short Code / Alias / Date range. Filter specs live in
+   `spec/list-extras.js` and more entities can be added one line at a time.
+3. **Config (cog) panel** on Reception lists — the old module-config drawer
+   (Enquiry/Visitor Log/Gate Pass/Complaint/Query number Prefix-Digit-Suffix),
+   loaded via `GET app/config?type=reception` and saved via
+   `POST app/config` (StoreReceptionConfig contract).
+4. **Import panel** — old inline drawer (Upload File + Validate File +
+   Cancel) posting to `app/{module}/{entity}/import` (EnquiryImportController).
+5. **Rich empty state** — old copy on every list: "Manage all Enquiries" +
+   description + Add button (Enquiry's exact old description text preserved;
+   entity-specific text in `spec/list-extras.js`).
+6. **Add/Edit Enquiry form rebuilt to the live old form** (screenshot-audited):
+   **Nature radio-group (Admission / Other toggle) is the first field with
+   default `admission`** — it was MISSING on the new site, which is why
+   Stage/Period never appeared and "No options available" showed where the old
+   form shows toggles. Field order and visibility now match the old form
+   exactly: admission → Stage, Period, Date, Type, Source, Name, Contact
+   Number, Gender radios, Birth Date, Birth Place, Nationality, Mother Tongue,
+   Blood Group, Religion (+ Course, see below); other → Period, Date, Type,
+   Source, Name, Contact Number, Email; always → Assigned To (employee search),
+   Description, Remarks, **Upload File**. Grid widened to the old
+   `xl:grid-cols-4` density.
+7. **Upload File widget** — the old media flow implemented: files are
+   pre-uploaded to `POST app/medias` (file + token + hash + module), the save
+   payload then carries `media_hash[]`, `media_token`, `media_model` — exactly
+   what `HasMedia::addMedia` matches on (`meta->hash` + token). Edit mode
+   lists already-attached files; new files can be added or removed.
+8. **Course kept in the admission block (one deliberate deviation)**: the old
+   v5.5.0 form has no Course field, but the untouched backend
+   `EnquiryRequest` hard-requires `course` when `nature=admission` — without
+   it the old UI itself could never submit an admission enquiry. The new form
+   keeps the old-app `select-search` (division + name, period-scoped) so the
+   CRUD flow actually works end-to-end.
+9. **Layout fixes**: the top bar (welcome text) forced a ~250px horizontal
+   overflow on 1440px screens (every page scrolled sideways) — fixed with
+   min-w-0/truncate in `Layouts/User.vue`; the list table headers are now
+   uppercase like the old tables and the leading `#` column is gone; pagination
+   footer reads "Showing X to Y of Z results" with the per-page selector moved
+   next to the pager (old layout).
+10. **Live cross-check of both deployments** (2026-11-30): old and new sites
+    share the same backend data — `/api/v1/app/reception/enquiries/pre-requisite`
+    returns identical payloads (types:2, sources:2, stages:2, periods:0,
+    religions:0…). The "No options available" seen on the new site was the
+    missing Nature gate + the older deployed build, both addressed here.
+
+Verification (mock backend, headless Chromium): enquiries index renders the
+full old action bar and the 6-item dots menu (Import/Refresh/Print/Generate
+PDF/Export to Excel/Export All to Excel); column toggles work and persist;
+filter panel renders the exact old fields; cog panel loads/saves reception
+number config; import panel posts the file; the create form shows
+Nature=Admission by default with the old field order, Type/Source/Stage/
+BloodGroup options load, switching to Other hides stage/gender/birth fields
+and reveals Email (old behaviour); a real create submit succeeds and the edit
+form backfills every field incl. attached files; periods/courses/registrations/
+options pages regression-clean (0 console errors).
+
+## What changed in v1.5.17.0 (earlier round) — every form's data fields + select dependencies, orderly (live-verified on advaca.bdi.bd)
 
 The user reported that on the latest UI many create/edit forms show
 **"No options available"** in Type/Source-style selects while the old UI can

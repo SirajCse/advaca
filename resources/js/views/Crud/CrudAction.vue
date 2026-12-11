@@ -35,8 +35,8 @@
               </CardDescription>
             </CardHeader>
             <CardContent class="space-y-4">
-              <!-- plain grid fields of this fieldset -->
-              <div v-if="fs.plain.length" class="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+              <!-- plain grid fields of this fieldset (cols mirrors the old xl:grid-cols-4 forms) -->
+              <div v-if="fs.plain.length" class="grid gap-5 md:grid-cols-2" :class="layout.cols === 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3'">
                 <template v-for="f in fs.plain" :key="(f.name || 'anon') + fi">
                   <div v-if="renderPlainField(f)">
                     <LayoutField
@@ -46,6 +46,8 @@
                       :disabled="processing"
                       :pre-req="preReq"
                       :trans="trans"
+                      :token="form.media_token || ''"
+                      @update:token="(t) => (form.media_token = t)"
                       :init-search="initSearchFor(f)"
                       :create-options-path="fieldCreateOptionsPath(f)"
                       :options-list-path="fieldOptionsListPath(f)"
@@ -130,7 +132,7 @@
         </template>
 
         <!-- ================= FALLBACK FLAT MODE (entities without extracted layout) ================= -->
-        <div v-else class="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <div v-else class="grid gap-5 md:grid-cols-2" :class="layout ? (layout.cols === 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3') : 'xl:grid-cols-3'">
           <FormField
             v-for="f in visibleFields"
             :key="f.n"
@@ -146,6 +148,16 @@
             @retry-options="loadPreRequisite"
           />
         </div>
+        <!-- already attached files of the edited record (old media list) -->
+        <div v-if="recordMedia.length" class="mb-4 flex flex-wrap gap-2">
+          <span
+            v-for="m in recordMedia"
+            :key="m.uuid"
+            class="inline-flex items-center gap-1.5 rounded-md border bg-muted/40 px-2.5 py-1 text-xs text-muted-foreground"
+          >
+            <FileText class="h-3.5 w-3.5" /> {{ m.name }}<span v-if="m.size"> ({{ m.size }})</span>
+          </span>
+        </div>
         <p v-if="submitError" class="text-sm text-destructive">{{ submitError }}</p>
       </FormAction>
     </ParentTransition>
@@ -158,7 +170,7 @@ import { useRoute, useRouter } from 'vue-router'
 import Swal from 'sweetalert2'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { List as ListIcon, Plus as PlusIcon } from 'lucide-vue-next'
+import { List as ListIcon, Plus as PlusIcon, FileText } from 'lucide-vue-next'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import PageHeader from '@/views/Components/PageHeader.vue'
 import ParentTransition from '@/views/Layouts/ParentTransition.vue'
@@ -523,7 +535,14 @@ function emptyForm() {
         if (field.type === 'checkbox' || field.type === 'switch') f[field.name] = false
         else if (field.type === 'name-input') f[field.name] = {}
         else if (field.type === 'address-input') f[field.name] = {}
-        else if (field.type === 'radio-group') f[field.name] = (field.name === 'student_type' || field.name === 'guardian_type') ? 'new' : ''
+        else if (field.type === 'radio-group') f[field.name] = field.default ?? (field.name === 'student_type' || field.name === 'guardian_type' ? 'new' : '')
+        else if (field.type === 'file') {
+          // old media widget state: uploaded hashes travel as media_hash[], the
+          // upload batch token + module name ride along for HasMedia::addMedia
+          f[field.name] = []
+          f.media_token = crypto.randomUUID()
+          f.media_model = field.module ? String(field.module).charAt(0).toUpperCase() + String(field.module).slice(1) : ''
+        }
         else f[field.name] = field.inputType === 'number' || field.currency ? (field.name === 'registration_fee' ? 0 : '') : ''
       }
     }
@@ -701,6 +720,17 @@ async function loadRecord() {
       }
       // backfill course search label (old init-search)
       if (flat.course && typeof flat.course === 'object') selectedCourseRow.value = flat.course
+      // media widget: existing files of the edited record stay visible
+      const medias = record.media || record.medias || []
+      recordMedia.value = (Array.isArray(medias) ? medias : []).map((m) => ({
+        uuid: m.uuid,
+        name: m.name || m.file_name || (m.file && m.file.name) || 'file',
+        size: m.size || (m.file && m.file.size) || '',
+      }))
+      if ('media_hash' in form) {
+        form.media_hash = []
+        form.media_token = crypto.randomUUID()
+      }
       return
     }
     for (const f of entity.value.fields || []) {
@@ -748,6 +778,9 @@ function resetForm() {
   submitError.value = ''
 }
 
+// existing files of the edited record (old form shows them under Upload File)
+const recordMedia = ref([])
+
 function buildPayload() {
   if (!layout.value) return { ...form }
   const payload = {}
@@ -758,6 +791,12 @@ function buildPayload() {
       continue
     }
     payload[k] = v
+  }
+  // HasMedia::addMedia contract — only send media keys when new files exist
+  if (!Array.isArray(payload.media_hash) || !payload.media_hash.length) {
+    delete payload.media_hash
+    delete payload.media_token
+    delete payload.media_model
   }
   return payload
 }

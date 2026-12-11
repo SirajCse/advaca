@@ -32,16 +32,16 @@ const periodLabel = computed(() => {
       <AppNavigation />
       <MobileSidebar />
 
-      <div class="flex min-h-screen flex-1 flex-col lg:pl-64">
-        <header class="sticky top-0 z-30 border-b bg-card/95 backdrop-blur">
-          <div class="flex h-14 items-center gap-3 px-4">
+      <div class="flex min-h-screen min-w-0 flex-1 flex-col lg:pl-64">
+        <header class="sticky top-0 z-30 overflow-hidden border-b bg-card/95 backdrop-blur">
+          <div class="flex h-14 min-w-0 items-center gap-3 px-4">
             <Button variant="ghost" size="icon" class="lg:hidden" @click="theme.toggleSidebar">
               <Menu class="h-5 w-5" />
             </Button>
-            <div class="hidden text-sm font-medium text-muted-foreground md:block">
+            <div class="hidden min-w-0 truncate text-sm font-medium text-muted-foreground md:block">
               Welcome back, {{ auth.user?.profile?.name || auth.user?.username || 'User' }}
             </div>
-            <div class="ml-auto flex items-center gap-1.5">
+            <div class="ml-auto flex min-w-0 items-center gap-1.5">
               <Button
                 variant="ghost"
                 size="sm"
